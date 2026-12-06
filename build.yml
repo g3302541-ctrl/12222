@@ -1,4 +1,4 @@
-name: Build GhostCandyEggs 3.2.0
+name: Build GhostCandyEggs
 
 on:
   push:
@@ -30,59 +30,25 @@ jobs:
       - name: Build plugin
         run: gradle --no-daemon clean build
 
-      - name: Locate and verify plugin JAR
+      - name: Verify the produced JAR
         shell: bash
         run: |
-          set -Eeuo pipefail
-
-          echo '--- JAR files produced by Gradle ---'
-          find build/libs -maxdepth 1 -type f -name '*.jar' -printf '%f (%s bytes)\n' || true
-
-          JAR_FILE="$(find build/libs -maxdepth 1 -type f -name 'GhostCandyEggs*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)"
-          if [[ -z "$JAR_FILE" ]]; then
-            echo 'ERROR: Gradle did not produce a GhostCandyEggs JAR in build/libs.'
-            echo 'Check the preceding Build plugin step and build.gradle archive settings.'
-            exit 1
-          fi
-
-          echo "Checking: $JAR_FILE"
-          if [[ ! -s "$JAR_FILE" ]]; then
-            echo 'ERROR: JAR file exists but is empty.'
-            exit 1
-          fi
-
-          echo '--- First entries in the JAR ---'
-          jar tf "$JAR_FILE" | sed -n '1,80p'
-
-          REQUIRED_ENTRIES=(
-            'plugin.yml'
-            'config.yml'
-            'net/ghostcandy/eggs/GhostCandyEggs.class'
-            'ecopets-pets/tiger.yml'
-            'ecopets-pets/skeleton.yml'
-            'ecopets-pets/blaze.yml'
-            'ecopets-pets/sea_serpent.yml'
-            'ecopets-pets/ravager.yml'
-            'ecopets-pets/vampire.yml'
-            'ecopets-pets/mancubus.yml'
-            'ecopets-pets/ghost_wisp.yml'
-          )
-
-          JAR_CONTENTS="$(jar tf "$JAR_FILE")"
-          for entry in "${REQUIRED_ENTRIES[@]}"; do
-            if ! grep -Fxq "$entry" <<< "$JAR_CONTENTS"; then
-              echo "ERROR: Required entry is missing from JAR: $entry"
-              exit 1
-            fi
-            echo "OK: $entry"
+          set -euo pipefail
+          JAR_FILE="build/libs/GhostCandyEggs-3.2.0.jar"
+          test -s "$JAR_FILE"
+          test "$(stat -c%s "$JAR_FILE")" -gt 20000
+          jar tf "$JAR_FILE" | grep -Fx 'plugin.yml'
+          jar tf "$JAR_FILE" | grep -Fx 'config.yml'
+          jar tf "$JAR_FILE" | grep -Fx 'net/ghostcandy/eggs/GhostCandyEggs.class'
+          for pet in tiger skeleton blaze sea_serpent ravager vampire mancubus ghost_wisp; do
+            jar tf "$JAR_FILE" | grep -Fx "ecopets-pets/${pet}.yml"
           done
-
-          echo "SUCCESS: Verified plugin JAR ($(( $(stat -c%s "$JAR_FILE") )) bytes)."
+          echo "Verified JAR: $JAR_FILE ($(stat -c%s "$JAR_FILE") bytes)"
 
       - name: Upload compiled plugin
         uses: actions/upload-artifact@v4
         with:
           name: GhostCandyEggs-3.2.0
-          path: build/libs/GhostCandyEggs*.jar
+          path: build/libs/GhostCandyEggs-3.2.0.jar
           if-no-files-found: error
           retention-days: 14
